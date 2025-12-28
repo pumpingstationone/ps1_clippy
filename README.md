@@ -193,6 +193,10 @@ Create a `.env` file with the following variables:
 | `DISCORD_HELPER_ROLE` | No | `Helper` | Role name or ID that can use admin commands |
 | `SESSION_TIMEOUT_MINUTES` | No | `30` | How long before inactive sessions expire |
 | `LOG_LEVEL` | No | `INFO` | Logging verbosity (DEBUG, INFO, WARNING, ERROR) |
+| `FLOWS_GITHUB_REPO` | No | - | GitHub repo for flows (format: `owner/repo`) |
+| `FLOWS_GITHUB_BRANCH` | No | `main` | Branch to pull flows from |
+| `FLOWS_GITHUB_PATH` | No | `flows` | Path within the repo where flows are stored |
+| `GITHUB_TOKEN` | No | - | GitHub token (only needed for private repos) |
 
 ### Getting Discord IDs
 
@@ -220,8 +224,32 @@ These require the configured Helper role:
 |---------|-------------|
 | `/lockedout @user` | Start lockout flow for another user |
 | `/clippy-admin preview` | Generate Mermaid diagram of flows |
-| `/clippy-admin reload` | Reload all flows from YAML files |
+| `/clippy-admin reload [source] [branch]` | Reload flows (see below) |
+| `/clippy-admin status` | Show current flows source and loaded flows |
+| `/clippy-admin check` | Check if updates are available in the remote repo |
 | `/clippy-admin sessions` | List all active user sessions |
+
+#### Reload Source Options
+
+| Source | Description |
+|--------|-------------|
+| *(empty)* | Reload from configured GitHub repo (or local if not configured) |
+| `github` | Same as empty - reload from configured repo |
+| `cache` | Reload from local cache without fetching (for testing local edits) |
+| `local` | Force reload from local `flows/` directory |
+| `clear` | Clear any temporary override, reload from main source |
+| `owner/repo` | Load from a fork as a **temporary override** (resets on restart) |
+
+#### Testing Flows from a Fork
+
+Content creators can test their changes without affecting production:
+
+1. Fork the flows repo to your GitHub account
+2. Make changes on a branch
+3. Run `/clippy-admin reload yourname/flows-repo feature-branch`
+4. Test your changes
+5. Run `/clippy-admin reload clear` to revert (or just restart the bot)
+6. Once satisfied, open a PR to the main flows repo
 
 ### Command Behavior
 
@@ -355,11 +383,29 @@ The `_menu.yaml` file (note the underscore prefix) is special - it's shown when 
 - Run `/clippy`
 - DM the bot without matching any flow keywords
 
-### Updating Flows
+### Updating Flows (Local)
 
 1. Edit the YAML file in `flows/`
-2. Run `/clippy-admin reload` in Discord (or restart the bot)
+2. Run `/clippy-admin reload local` in Discord (or restart the bot)
 3. Changes take effect immediately for new sessions
+
+### Updating Flows (GitHub)
+
+When `FLOWS_GITHUB_REPO` is configured, the bot pulls flows from GitHub:
+
+1. Push changes to the configured flows repo
+2. Run `/clippy-admin reload` in Discord
+3. Bot pulls the latest from GitHub and reloads
+
+To check for updates without applying them:
+```
+/clippy-admin check
+```
+
+To see what source is currently loaded:
+```
+/clippy-admin status
+```
 
 ### Flow Design Tips
 

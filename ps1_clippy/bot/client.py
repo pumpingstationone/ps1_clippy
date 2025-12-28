@@ -25,7 +25,14 @@ class ClippyBot(discord.Client):
         super().__init__(intents=intents)
 
         self.tree = app_commands.CommandTree(self)
-        self.flow_engine = FlowEngine(Config.FLOWS_DIR)
+        self.flow_engine = FlowEngine(
+            flows_dir=Config.FLOWS_DIR,
+            cache_dir=Config.FLOWS_CACHE_DIR,
+            github_repo=Config.FLOWS_GITHUB_REPO,
+            github_branch=Config.FLOWS_GITHUB_BRANCH,
+            github_path=Config.FLOWS_GITHUB_PATH,
+            github_token=Config.GITHUB_TOKEN,
+        )
         self.session_manager = SessionManager(Config.SESSION_TIMEOUT_MINUTES)
 
         self._setup_commands()
@@ -73,17 +80,25 @@ class ClippyBot(discord.Client):
             name="clippy-admin",
             description="Admin commands for PS1 Clippy",
         )
-        @app_commands.describe(action="Admin action to perform")
+        @app_commands.describe(
+            action="Admin action to perform",
+            source="For reload: where to load from (github, cache, local, or owner/repo for fork)",
+            branch="For reload with github/fork: branch name",
+        )
         @app_commands.choices(
             action=[
                 app_commands.Choice(name="preview", value="preview"),
                 app_commands.Choice(name="reload", value="reload"),
+                app_commands.Choice(name="status", value="status"),
+                app_commands.Choice(name="check", value="check"),
                 app_commands.Choice(name="sessions", value="sessions"),
             ]
         )
         async def admin_command(
             interaction: discord.Interaction,
             action: str,
+            source: str | None = None,
+            branch: str | None = None,
         ):
             """Admin commands."""
             if not self._has_helper_role(interaction.user):
@@ -96,7 +111,11 @@ class ClippyBot(discord.Client):
             if action == "preview":
                 await self._admin_preview(interaction)
             elif action == "reload":
-                await self._admin_reload(interaction)
+                await self._admin_reload(interaction, source, branch)
+            elif action == "status":
+                await self._admin_status(interaction)
+            elif action == "check":
+                await self._admin_check(interaction)
             elif action == "sessions":
                 await self._admin_sessions(interaction)
 
@@ -455,14 +474,130 @@ class ClippyBot(discord.Client):
             ephemeral=True,
         )
 
-    async def _admin_reload(self, interaction: discord.Interaction) -> None:
-        """Reload flows from disk."""
-        self.flow_engine.reload_flows()
-        count = len(self.flow_engine.list_flows())
+    async def _admin_reload(
+        self,
+        interaction: discord.Interaction,
+        source: str | None = None,
+        branch: str | None = None,
+    ) -> None:
+        """Reload flows from various sources."""
+        await interaction.response.defer(ephemeral=True)
+
+        try:
+            if source is None or source == "github":
+                # Reload from configured GitHub repo (or local if not configured)
+                if Config.FLOWS_GITHUB_REPO:
+                    flow_source, count, names = self.flow_engine.reload_from_github(
+                        branch=branch
+                    )
+                else:
+                    flow_source, count, names = self.flow_engine.reload_from_local()
+
+            elif source == "cache":
+                # Reload from local cache (useful for testing edits)
+                flow_source, count, names = self.flow_engine.reload_from_cache()
+
+            elif source == "local":
+                # Force reload from local flows/ directory
+                flow_source, count, names = self.flow_engine.reload_from_local()
+
+            elif source == "clear":
+                # Clear any override and reload from main source
+                flow_source, count, names = self.flow_engine.clear_override()
+
+            elif "/" in source:
+                # Assume it's a repo (owner/repo format) - load as temporary override
+                flow_source, count, names = self.flow_engine.reload_from_override(
+                    repo=source,
+                    branch=branch or "main",
+                )
+
+            else:
+                await interaction.followup.send(
+                    f"Unknown source: `{source}`\n\n"
+                    "**Valid options:**\n"
+                    "• `github` - Reload from configured GitHub repo\n"
+                    "• `cache` - Reload from local cache (no fetch)\n"
+                    "• `local` - Reload from local flows/ directory\n"
+                    "• `clear` - Clear override, reload from main source\n"
+                    "• `owner/repo` - Load from a fork (temporary override)",
+                    ephemeral=True,
+                )
+                return
+
+            # Build response message
+            override_warning = ""
+            if flow_source.source_type == "github_override":
+                override_warning = "\n⚠️ **This is a temporary override** - will reset on bot restart"
+
+            await interaction.followup.send(
+                f"✓ **Loaded {count} flows from {flow_source}**\n"
+                f"Flows: {', '.join(names)}"
+                f"{override_warning}",
+                ephemeral=True,
+            )
+
+        except Exception as e:
+            logger.error(f"Failed to reload flows: {e}")
+            await interaction.followup.send(
+                f"Failed to reload flows: {e}",
+                ephemeral=True,
+            )
+
+    async def _admin_status(self, interaction: discord.Interaction) -> None:
+        """Show current flows source status."""
+        source = self.flow_engine.current_source
+        flows = self.flow_engine.list_flows()
+
+        status_lines = [
+            f"**Source:** {source}",
+            f"**Flows loaded:** {len(flows)}",
+            f"**Flow names:** {', '.join(flows)}",
+        ]
+
+        if source.source_type == "github_override":
+            status_lines.append("\n⚠️ Running with temporary override")
+
+        if Config.FLOWS_GITHUB_REPO:
+            status_lines.append(f"\n**Configured repo:** {Config.FLOWS_GITHUB_REPO}")
+
         await interaction.response.send_message(
-            f"Reloaded {count} flows: {', '.join(self.flow_engine.list_flows())}",
+            "\n".join(status_lines),
             ephemeral=True,
         )
+
+    async def _admin_check(self, interaction: discord.Interaction) -> None:
+        """Check if updates are available in the remote repo."""
+        await interaction.response.defer(ephemeral=True)
+
+        source = self.flow_engine.current_source
+
+        if source.source_type != "github":
+            await interaction.followup.send(
+                "Updates can only be checked when using a GitHub source.\n"
+                f"Current source: {source}",
+                ephemeral=True,
+            )
+            return
+
+        has_updates, remote_sha = self.flow_engine.check_for_updates()
+
+        if has_updates:
+            current_sha = source.commit_sha[:7] if source.commit_sha else "unknown"
+            remote_sha_short = remote_sha[:7] if remote_sha else "unknown"
+            await interaction.followup.send(
+                f"📦 **Updates available!**\n"
+                f"Current: `{current_sha}`\n"
+                f"Remote: `{remote_sha_short}`\n\n"
+                f"Run `/clippy-admin reload` to apply updates.",
+                ephemeral=True,
+            )
+        else:
+            await interaction.followup.send(
+                f"✓ **Up to date**\n"
+                f"Current: `{source.commit_sha[:7] if source.commit_sha else 'unknown'}`",
+                ephemeral=True,
+            )
 
     async def _admin_sessions(self, interaction: discord.Interaction) -> None:
         """List active sessions."""

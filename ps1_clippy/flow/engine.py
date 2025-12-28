@@ -4,8 +4,9 @@ import logging
 from pathlib import Path
 from typing import Optional
 
+from .loader import FlowsLoader, FlowsSource
 from .models import ActionType, Flow, Node
-from .parser import load_all_flows
+from .parser import load_all_flows, FlowValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -13,15 +14,121 @@ logger = logging.getLogger(__name__)
 class FlowEngine:
     """Manages flow loading and execution."""
 
-    def __init__(self, flows_dir: Path):
+    def __init__(
+        self,
+        flows_dir: Path,
+        cache_dir: Path | None = None,
+        github_repo: str = "",
+        github_branch: str = "main",
+        github_path: str = "flows",
+        github_token: str = "",
+    ):
         self.flows_dir = flows_dir
         self.flows: dict[str, Flow] = {}
+
+        # Initialize the loader
+        self.loader = FlowsLoader(
+            local_flows_dir=flows_dir,
+            cache_dir=cache_dir or flows_dir.parent / ".flows_cache",
+            default_repo=github_repo,
+            default_branch=github_branch,
+            default_path=github_path,
+            github_token=github_token,
+        )
+
+        # Initialize and load flows
+        self.loader.initialize()
         self.reload_flows()
 
-    def reload_flows(self) -> None:
-        """Reload all flows from disk."""
-        self.flows = load_all_flows(self.flows_dir)
-        logger.info(f"Loaded {len(self.flows)} flows")
+    @property
+    def current_source(self) -> FlowsSource:
+        """Get info about the current flows source."""
+        return self.loader.current_source
+
+    def reload_flows(self) -> tuple[int, list[str]]:
+        """
+        Reload all flows from the current source.
+
+        Returns:
+            Tuple of (flow_count, list_of_flow_names).
+        """
+        flows_dir = self.loader.get_flows_directory()
+        self.flows = load_all_flows(flows_dir)
+        flow_names = list(self.flows.keys())
+        logger.info(f"Loaded {len(self.flows)} flows: {flow_names}")
+        return len(self.flows), flow_names
+
+    def reload_from_github(
+        self,
+        repo: str | None = None,
+        branch: str | None = None,
+    ) -> tuple[FlowsSource, int, list[str]]:
+        """
+        Reload flows from GitHub (main configured repo or specified).
+
+        Returns:
+            Tuple of (source_info, flow_count, flow_names).
+        """
+        source = self.loader.load_from_github(repo=repo, branch=branch)
+        count, names = self.reload_flows()
+        return source, count, names
+
+    def reload_from_override(
+        self,
+        repo: str,
+        branch: str = "main",
+    ) -> tuple[FlowsSource, int, list[str]]:
+        """
+        Load a temporary override from a different repo/branch.
+
+        Returns:
+            Tuple of (source_info, flow_count, flow_names).
+        """
+        source = self.loader.load_override(repo=repo, branch=branch)
+        count, names = self.reload_flows()
+        return source, count, names
+
+    def reload_from_cache(self) -> tuple[FlowsSource, int, list[str]]:
+        """
+        Reload from local cache without fetching from GitHub.
+
+        Returns:
+            Tuple of (source_info, flow_count, flow_names).
+        """
+        source = self.loader.reload_from_cache()
+        count, names = self.reload_flows()
+        return source, count, names
+
+    def reload_from_local(self) -> tuple[FlowsSource, int, list[str]]:
+        """
+        Reload from local flows directory (ignoring GitHub config).
+
+        Returns:
+            Tuple of (source_info, flow_count, flow_names).
+        """
+        source = self.loader.load_from_local()
+        count, names = self.reload_flows()
+        return source, count, names
+
+    def clear_override(self) -> tuple[FlowsSource, int, list[str]]:
+        """
+        Clear any temporary override and reload from main source.
+
+        Returns:
+            Tuple of (source_info, flow_count, flow_names).
+        """
+        self.loader.clear_override()
+        count, names = self.reload_flows()
+        return self.loader.current_source, count, names
+
+    def check_for_updates(self) -> tuple[bool, str | None]:
+        """
+        Check if there are updates available in the remote repo.
+
+        Returns:
+            Tuple of (has_updates, remote_sha).
+        """
+        return self.loader.check_for_updates()
 
     def get_flow(self, flow_name: str) -> Optional[Flow]:
         """Get a flow by name."""

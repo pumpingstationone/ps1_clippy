@@ -25,6 +25,12 @@ class FlowParseError(Exception):
     pass
 
 
+class FlowValidationError(Exception):
+    """Error validating a flow's structure."""
+
+    pass
+
+
 def parse_button_style(style_str: Optional[str]) -> ButtonStyle:
     """Parse button style from string."""
     if not style_str:

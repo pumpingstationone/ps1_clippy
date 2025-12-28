@@ -23,6 +23,13 @@ class Config:
     # Paths
     BASE_DIR: Path = Path(__file__).parent.parent
     FLOWS_DIR: Path = BASE_DIR / "flows"
+    FLOWS_CACHE_DIR: Path = BASE_DIR / ".flows_cache"
+
+    # GitHub Flows Repository (optional)
+    FLOWS_GITHUB_REPO: str = os.getenv("FLOWS_GITHUB_REPO", "")
+    FLOWS_GITHUB_BRANCH: str = os.getenv("FLOWS_GITHUB_BRANCH", "main")
+    FLOWS_GITHUB_PATH: str = os.getenv("FLOWS_GITHUB_PATH", "flows")
+    GITHUB_TOKEN: str = os.getenv("GITHUB_TOKEN", "")
 
     # Logging
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
