@@ -1,0 +1,75 @@
+# PS1 Clippy - Main Menu
+# This is the entry point when users run /clippy or DM the bot without context.
+# The underscore prefix ensures it's recognized as a special system flow.
+
+metadata:
+  name: menu
+  description: Main help menu for PS1 Clippy
+  version: "1.0"
+
+nodes:
+  start:
+    message: |
+      📎 **Hi! I'm PS1 Clippy, your friendly helper bot.**
+
+      It looks like you need some help! What can I assist you with today?
+    embed:
+      title: "How can I help?"
+      description: |
+        Choose a topic below, or describe your issue and I'll try to help!
+      color: 0x5865f2
+    buttons:
+      - label: "🔐 I'm locked out"
+        next: flow:lockedout
+        style: primary
+      # Future flows can be added here:
+      # - label: "🆕 I'm a new member"
+      #   next: flow:newmember
+      # - label: "🔧 Equipment help"
+      #   next: flow:equipment
+      # - label: "💳 Billing question"
+      #   next: flow:billing
+      - label: "Something else"
+        next: other_help
+        style: secondary
+
+  other_help:
+    message: |
+      No problem! Here are some ways to get help:
+    embed:
+      title: "Other Ways to Get Help"
+      description: |
+        **Discord Channels:**
+        - **#help-me** - Post a question and a human will help
+        - **#general** - Chat with other members
+
+        **Wiki:**
+        - [PS1 Wiki](https://wiki.pumpingstationone.org) - Lots of guides and info
+
+        **Email:**
+        - **info@pumpingstationone.org** - For membership or billing issues
+      color: 0x00ff00
+    buttons:
+      - label: "Create a #help-me post"
+        next: escalate
+        action: escalate
+      - label: "Got it, thanks!"
+        next: end
+
+  escalate:
+    message: |
+      I'll create a post in **#help-me** for you.
+    embed:
+      title: "Creating Help Request"
+      description: |
+        A human will follow up with you shortly in the #help-me channel!
+      color: 0xff9900
+    action: create_forum_post
+    buttons:
+      - label: "Thanks!"
+        next: end
+
+  end:
+    message: |
+      Thanks for using PS1 Clippy! I'm here whenever you need help. 📎
+    action: end

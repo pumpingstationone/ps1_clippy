@@ -1,0 +1,12 @@
+services:
+  clippy:
+    build: .
+    container_name: ps1-clippy
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      # Mount flows directory for easy editing without rebuild
+      - ./flows:/app/flows:ro
+    environment:
+      - PYTHONUNBUFFERED=1

@@ -1,0 +1,199 @@
+# PS1 Clippy - Lockout Flow
+# This flow guides locked-out members through troubleshooting steps.
+#
+# Flow file structure:
+#   - metadata: Flow info (name, description, version)
+#   - nodes: Each step in the decision tree
+#
+# Node structure:
+#   - message: Text shown to user (supports Discord markdown)
+#   - embed: Optional embed for rich formatting
+#   - buttons: Choices that lead to other nodes
+#   - actions: Special behaviors (escalate, log, end)
+
+metadata:
+  name: lockedout
+  description: Help members who are locked out of the building
+  version: "1.0"
+  trigger_command: /lockedout
+  trigger_dm_keywords:
+    - locked out
+    - can't get in
+    - door won't open
+
+nodes:
+  start:
+    message: |
+      👋 Hi there! It looks like you're having trouble getting into PS1.
+
+      Let me help you figure this out. What's your situation?
+    buttons:
+      - label: "I've paid my dues"
+        next: has_keyfob
+      - label: "I'm not sure if I've paid"
+        next: has_keyfob
+      - label: "None of these fit"
+        style: secondary
+        next: escalate_help
+
+  has_keyfob:
+    message: |
+      Got it! Do you have your keyfob, keycard, or RFID tag with you?
+    buttons:
+      - label: "Yes, but where do I tap?"
+        next: tap_instructions
+      - label: "Yes, but door won't open"
+        next: check_membership
+      - label: "No, I forgot/lost it"
+        next: emergency_access
+      - label: "I'm new - how do I get a key?"
+        next: new_member_key
+
+  tap_instructions:
+    message: |
+      Here's where to tap your keyfob:
+    embed:
+      title: "Keyfob Tap Location"
+      description: |
+        **Front Door:**
+        - The reader is on the right side of the door frame
+        - Hold your keyfob within 1-2 inches of the reader
+        - Wait for the beep and green light
+
+        **Tips:**
+        - Make sure you're tapping the correct door (main entrance)
+        - The reader may take a second to respond
+      color: 0x00ff00
+    buttons:
+      - label: "It worked!"
+        next: success_end
+      - label: "Still won't open"
+        next: check_membership
+      - label: "This is an emergency"
+        style: danger
+        next: emergency_access
+
+  check_membership:
+    message: |
+      Let's verify your membership status. Please check the membership portal:
+    embed:
+      title: "Check Your Membership"
+      url: "https://membership.pumpingstationone.org"
+      description: |
+        **Steps to verify:**
+        1. Go to [membership.pumpingstationone.org](https://membership.pumpingstationone.org)
+        2. Log in with your account
+        3. Check that **Membership Status = Active**
+        4. Verify your **RFID Tag number** matches your keyfob
+
+        If anything looks wrong, that's likely the issue!
+      color: 0x0099ff
+    buttons:
+      - label: "Everything looks correct"
+        next: escalate_help
+        action: escalate
+      - label: "I need in NOW (emergency)"
+        style: danger
+        next: emergency_access
+      - label: "I'm not in PS1 Discord"
+        next: discord_guide
+
+  emergency_access:
+    message: |
+      For emergency access, you can use the Door Bot if you're in the PS1 Discord server.
+    embed:
+      title: "Emergency Door Bot Access"
+      url: "https://wiki.pumpingstationone.org/wiki/Emergency_Door_Bot_Access"
+      description: |
+        **Requirements:**
+        - You must be in the PS1 Discord server
+        - Your Discord account must be linked to your PS1 membership
+        - You need to see the 6-digit code displayed on the door
+
+        **Steps:**
+        1. Look at the numeric display on the door
+        2. In Discord, use the `/door` command
+        3. Enter the 6-digit code when prompted
+
+        See the [Emergency Door Bot Access wiki](https://wiki.pumpingstationone.org/wiki/Emergency_Door_Bot_Access) for full details.
+      color: 0xff9900
+    buttons:
+      - label: "It worked!"
+        next: success_end
+      - label: "I'm not in PS1 Discord"
+        next: discord_guide
+      - label: "Still need help"
+        next: escalate_help
+        action: escalate
+
+  new_member_key:
+    message: |
+      Welcome to PS1! Here's how to get your keyfob:
+    embed:
+      title: "Getting Your Keyfob"
+      url: "https://wiki.pumpingstationone.org/wiki/Member_Manual#How_do_I_get_a_key-fob.3F"
+      description: |
+        **Steps for new members:**
+        1. Complete your membership signup at [membership.pumpingstationone.org](https://membership.pumpingstationone.org)
+        2. Wait for your first payment to process
+        3. Attend a **New Member Orientation** (check the calendar)
+        4. You'll receive your keyfob at orientation
+
+        **Already did orientation but no keyfob?**
+        Check the [Member Manual](https://wiki.pumpingstationone.org/wiki/Member_Manual#How_do_I_get_a_key-fob.3F) or ask in #help-me.
+      color: 0x00ff00
+    buttons:
+      - label: "Got it, thanks!"
+        next: success_end
+      - label: "I already did orientation"
+        next: escalate_help
+        action: escalate
+
+  discord_guide:
+    message: |
+      You'll need to join the PS1 Discord server and link your membership.
+    embed:
+      title: "Joining PS1 Discord"
+      url: "https://wiki.pumpingstationone.org/wiki/Discord"
+      description: |
+        **Steps:**
+        1. Join the PS1 Discord server (invite link on the wiki)
+        2. Use the `/authorize` command
+        3. Follow the prompts to link your membership
+
+        See the [Discord wiki page](https://wiki.pumpingstationone.org/wiki/Discord) for the invite link and full instructions.
+      color: 0x5865f2
+    buttons:
+      - label: "Got it, thanks!"
+        next: success_end
+      - label: "Still need help"
+        next: escalate_help
+        action: escalate
+
+  escalate_help:
+    message: |
+      No worries! I'll get you some human help.
+    embed:
+      title: "Escalating to #help-me"
+      description: |
+        I'm creating a post in the **#help-me** forum on your behalf.
+        A human will follow up with you shortly!
+
+        In the meantime, you can also email **info@pumpingstationone.org** if it's urgent.
+      color: 0xff5555
+    action: create_forum_post
+    buttons:
+      - label: "Thanks for trying!"
+        next: end
+
+  success_end:
+    message: |
+      🎉 Awesome! Glad I could help. Welcome to PS1!
+
+      If you run into issues again, just use `/lockedout` or `/clippy` anytime.
+    action: end
+
+  end:
+    message: |
+      Thanks for using PS1 Clippy! If you need help again, just use `/lockedout` or `/clippy`.
+    action: end
